@@ -19,6 +19,10 @@ export function PackagesPanel({
   const [tracking, setTracking] = useState("");
   const [address, setAddress] = useState("");
   const [bulkText, setBulkText] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editRecipient, setEditRecipient] = useState("");
+  const [editTracking, setEditTracking] = useState("");
+  const [editAddress, setEditAddress] = useState("");
   const [ocrReview, setOcrReview] = useState<{
     recipient_name: string;
     tracking_number: string;
@@ -160,6 +164,38 @@ export function PackagesPanel({
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menyimpan hasil OCR");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (pkg: PackageItem) => {
+    setEditingId(pkg.id);
+    setEditRecipient(pkg.recipient_name);
+    setEditTracking(pkg.tracking_number || "");
+    setEditAddress(pkg.address_text);
+    setError(null);
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiRequest<PackageItem>(`/packages/${editingId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          recipient_name: editRecipient,
+          tracking_number: editTracking || null,
+          address_text: editAddress,
+        }),
+      });
+      setEditingId(null);
+      setSuccessMsg("Paket diperbarui.");
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memperbarui paket");
     } finally {
       setBusy(false);
     }
@@ -358,36 +394,89 @@ export function PackagesPanel({
                 key={pkg.id}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {pkg.recipient_name}
+                {editingId === pkg.id ? (
+                  <form onSubmit={handleSaveEdit} className="flex flex-col gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={editRecipient}
+                      onChange={(e) => setEditRecipient(e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editTracking}
+                      onChange={(e) => setEditTracking(e.target.value)}
+                      placeholder="Nomor resi"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                    <textarea
+                      required
+                      rows={2}
+                      value={editAddress}
+                      onChange={(e) => setEditAddress(e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Simpan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {pkg.recipient_name}
+                        </p>
+                        {pkg.tracking_number && (
+                          <p className="text-xs text-slate-500">
+                            Resi: {pkg.tracking_number}
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-slate-700">
+                          {pkg.normalized_address || pkg.address_text}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-700 ring-1 ring-slate-200">
+                          {pkg.delivery_status}
+                        </span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(pkg)}
+                            className="text-[11px] font-medium text-slate-700"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(pkg.id)}
+                            className="text-[11px] font-medium text-rose-700"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      {pkg.latitude !== null ? "Koordinat valid" : "Belum divalidasi"}
                     </p>
-                    {pkg.tracking_number && (
-                      <p className="text-xs text-slate-500">
-                        Resi: {pkg.tracking_number}
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-slate-700">
-                      {pkg.normalized_address || pkg.address_text}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-700 ring-1 ring-slate-200">
-                      {pkg.delivery_status}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(pkg.id)}
-                      className="text-[11px] font-medium text-rose-700"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-1.5 text-[11px] text-slate-500">
-                  {pkg.latitude !== null ? "Koordinat valid" : "Belum divalidasi"}
-                </p>
+                  </>
+                )}
               </li>
             ))}
           </ul>

@@ -285,6 +285,44 @@ export function App() {
               ))}
             </nav>
 
+            {tab !== "manifests" && selectedManifest && (
+              <section className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 text-xs shadow-sm ring-1 ring-slate-200">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    Manifest {selectedManifest.manifest_date}
+                  </p>
+                  <p className="text-slate-600">
+                    {packages.filter((p) => p.delivery_status === "delivered").length}
+                    /{packages.length} terkirim • {stops.length} stop
+                  </p>
+                </div>
+                <select
+                  aria-label="Status manifest"
+                  value={selectedManifest.status}
+                  onChange={async (e) => {
+                    const nextStatus = e.target.value as Manifest["status"];
+                    const updated = await apiRequest<Manifest>(
+                      `/manifests/${selectedManifest.id}`,
+                      {
+                        method: "PUT",
+                        body: JSON.stringify({ status: nextStatus }),
+                      }
+                    );
+                    setSelectedManifest(updated);
+                    setManifests((prev) =>
+                      prev.map((m) => (m.id === updated.id ? updated : m))
+                    );
+                  }}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 font-semibold text-slate-800"
+                >
+                  <option value="draft">draft</option>
+                  <option value="ready">ready</option>
+                  <option value="active">active</option>
+                  <option value="completed">completed</option>
+                </select>
+              </section>
+            )}
+
             {tab === "manifests" && (
               <DepotManifestPanel
                 depots={depots}

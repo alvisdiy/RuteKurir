@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RouteMapPreview } from "./RouteMapPreview";
 import {
   apiRequest,
   type DeliveryStop,
@@ -191,7 +192,9 @@ export function RoutePlannerPanel({
             Saat ini terdapat {stops.length} delivery stop terkelompok.
           </p>
         ) : (
-          <ol className="mt-3 flex flex-col gap-3">
+          <>
+            <RouteMapPreview stops={route.stops} />
+            <ol className="mt-3 flex flex-col gap-3">
             {route.stops.map((rs) => {
               const stopPackages = rs.delivery_stop_id
                 ? packages.filter((p) => p.delivery_stop_id === rs.delivery_stop_id)
@@ -279,7 +282,8 @@ export function RoutePlannerPanel({
                 </li>
               );
             })}
-          </ol>
+            </ol>
+          </>
         )}
       </section>
     </div>

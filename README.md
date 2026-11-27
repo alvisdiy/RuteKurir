@@ -2,12 +2,15 @@
 
 Mobile-first courier route and package manifest assistant (MVP).
 
-## Current Milestone: M0 — Foundation
+## Architecture
 
-This repository currently contains the M0 foundation:
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS (`frontend/`)
-- **Backend:** FastAPI + SQLAlchemy + Alembic (`backend/`)
-- **Database:** PostgreSQL + PostGIS via Docker Compose (`docker-compose.yml`)
+- **Frontend (`frontend/`)**: React + TypeScript + Vite + Tailwind CSS + `vite-plugin-pwa` + IndexedDB offline snapshot & pending status sync queue.
+- **Backend (`backend/`)**: FastAPI + SQLAlchemy + Alembic + Google OR-Tools + Argon2id/JWT auth.
+- **Database**: PostgreSQL + PostGIS via Docker Compose (`docker-compose.yml`).
+- **External Provider Adapters**:
+  - Geocoding: Google Geocoding API (`GOOGLE_MAPS_API_KEY`)
+  - Routing Matrix: Google Routes API (`GOOGLE_MAPS_API_KEY`)
+  - Receipt OCR: Google Cloud Vision (`GOOGLE_CLOUD_VISION_API_KEY`)
 
 ## Prerequisites
 
@@ -19,23 +22,20 @@ This repository currently contains the M0 foundation:
 
 ### 1. Environment Variables
 
-Copy the example environment file at the repository root:
-
 ```bash
 cp .env.example .env
 ```
 
-For M2 address validation (geocoding), set `GOOGLE_MAPS_API_KEY` in `.env`. Without it, `POST /api/manifests/{id}/validate-addresses` returns `503 Service Unavailable` instead of faking coordinates.
+Key variables in `.env`:
+- `DATABASE_URL`: PostgreSQL connection string (`postgresql+psycopg://rutekurir:rutekurir@localhost:5432/rutekurir`)
+- `JWT_SECRET_KEY`: Secret key for signing JWT bearer tokens
+- `GOOGLE_MAPS_API_KEY`: Required for address geocoding and traffic-aware route matrix calculation
+- `GOOGLE_CLOUD_VISION_API_KEY`: Required for receipt photo OCR extraction
 
 ### 2. Start PostgreSQL + PostGIS
 
 ```bash
 docker compose up -d db
-```
-
-Verify the container is healthy:
-
-```bash
 docker compose ps
 ```
 
@@ -50,27 +50,14 @@ Activate the virtual environment:
 - **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
 - **macOS/Linux:** `source .venv/bin/activate`
 
-Install dependencies and run migrations:
+Install dependencies, run migrations, and start FastAPI:
 
 ```bash
 pip install -r requirements.txt
 alembic upgrade head
-```
-
-Run tests:
-
-```bash
-pytest
-```
-
-Start the FastAPI server:
-
-```bash
+pytest -v
 uvicorn app.main:app --reload --port 8000
 ```
-
-Health check:
-- `GET http://localhost:8000/health` (or `GET http://localhost:8000/api/health`)
 
 ### 4. Frontend Setup
 
@@ -82,7 +69,7 @@ npm run dev
 
 Open `http://localhost:5173` in your browser. Vite proxies `/api/*` requests to `http://localhost:8000`.
 
-To run a production build check:
+Production build check:
 
 ```bash
 npm run build

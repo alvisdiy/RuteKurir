@@ -79,6 +79,16 @@ export function DepotManifestPanel({
     }
   };
 
+  const handleDeleteDepot = async (depotId: string) => {
+    setError(null);
+    try {
+      await apiRequest<void>(`/depots/${depotId}`, { method: "DELETE" });
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menghapus depot");
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {error && (
@@ -217,9 +227,18 @@ export function DepotManifestPanel({
                 <span>
                   <strong>{d.name}</strong> — {d.address}
                 </span>
-                {d.latitude !== null && (
-                  <span className="text-emerald-700">GPS OK</span>
-                )}
+                <div className="flex items-center gap-2">
+                  {d.latitude !== null && (
+                    <span className="text-emerald-700">GPS OK</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteDepot(d.id)}
+                    className="font-medium text-rose-700"
+                  >
+                    Hapus
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
