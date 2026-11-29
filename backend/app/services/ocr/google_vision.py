@@ -23,20 +23,100 @@ _ADDRESS_PATTERN = re.compile(
     r"(?:alamat|address|jl\.|jalan)[:\s]*(.+)", re.IGNORECASE
 )
 
+# Marketplace shipping labels (Shopee/Tokopedia/Toco style) print a
+# two-column Penerima | Pengirim block where the fields live on their
+# own lines: a bare "Penerima:" header, then "Nama: ...", then
+# "Alamat lengkap: ..." plus continuation lines, then a phone line.
+_RECIPIENT_HEADER = re.compile(r"^(?:penerima|kepada|recipient)\s*:?\s*$", re.IGNORECASE)
+_SENDER_HEADER = re.compile(r"^(?:pengirim|sender)\s*:?\s*$", re.IGNORECASE)
+_NAME_PATTERN = re.compile(r"^(?:nama|name)\s*[:\s]+(.+)$", re.IGNORECASE)
+_ADDRESS_LABEL_PATTERN = re.compile(
+    r"^alamat\s*(?:lengkap)?\s*[:\s]*(.*)$", re.IGNORECASE
+)
+_PHONE_PATTERN = re.compile(
+    r"^(?:nomor\s*telepon|no\.?\s*(?:telepon|telp|hp)|telepon|phone)\b", re.IGNORECASE
+)
+_SECTION_END_PATTERN = re.compile(r"^detail\s*produk\b", re.IGNORECASE)
+# Connote printed under a barcode without any "Resi:" label, e.g.
+# "TOCO250911210859" or a 15-digit numeric JNE connote.
+_BARCODE_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{9,31}$")
+
+
+def _looks_like_barcode_token(line: str) -> bool:
+    if not _BARCODE_TOKEN_PATTERN.match(line):
+        return False
+    digits = sum(ch.isdigit() for ch in line)
+    has_letter = any(ch.isalpha() for ch in line)
+    return digits >= 8 and (has_letter or digits >= 12)
+
+
+def _join_address(parts: list[str]) -> str | None:
+    cleaned = [part.strip().rstrip(",").strip() for part in parts]
+    cleaned = [part for part in cleaned if part]
+    return ", ".join(cleaned) if cleaned else None
+
 
 def parse_receipt_text(raw_text: str) -> tuple[str | None, str | None, str | None]:
-    """Best-effort heuristic extraction of recipient, tracking number, and address."""
+    """Best-effort heuristic extraction of recipient, tracking number, and address.
+
+    Handles two layouts: classic single-column receipts ("Penerima: X",
+    "No. Resi: Y", "Alamat: Z" on single lines) and two-column
+    marketplace labels where Penerima/Pengirim are section headers and
+    the recipient fields sit on Nama / Alamat lengkap lines inside the
+    Penerima section only (the Pengirim section is never mined, so the
+    sender's name and address cannot leak into the result).
+    """
     lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
     tracking_number: str | None = None
     recipient_name: str | None = None
     address_parts: list[str] = []
 
+    section: str | None = None  # None | "recipient" | "sender"
+    collecting_address = False
+
     for line in lines:
+        if _RECIPIENT_HEADER.match(line):
+            section = "recipient"
+            collecting_address = False
+            continue
+        if _SENDER_HEADER.match(line):
+            section = "sender"
+            collecting_address = False
+            continue
+        if _SECTION_END_PATTERN.match(line):
+            section = None
+            collecting_address = False
+            continue
+
         if tracking_number is None:
             m_track = _TRACKING_PATTERN.search(line)
             if m_track:
                 tracking_number = m_track.group(1).strip()
                 continue
+
+        if section == "sender":
+            continue
+
+        if section == "recipient":
+            if _PHONE_PATTERN.match(line):
+                collecting_address = False
+                continue
+            m_name = _NAME_PATTERN.match(line)
+            if m_name and recipient_name is None:
+                recipient_name = m_name.group(1).strip()
+                collecting_address = False
+                continue
+            m_addr = _ADDRESS_LABEL_PATTERN.match(line)
+            if m_addr:
+                collecting_address = True
+                if m_addr.group(1).strip():
+                    address_parts.append(m_addr.group(1).strip())
+                continue
+            if collecting_address:
+                address_parts.append(line)
+            continue
+
+        # No section context: classic single-line fields.
         if recipient_name is None:
             m_rec = _RECIPIENT_PATTERN.search(line)
             if m_rec:
@@ -48,8 +128,18 @@ def parse_receipt_text(raw_text: str) -> tuple[str | None, str | None, str | Non
         elif recipient_name is not None and len(address_parts) < 3:
             address_parts.append(line)
 
-    address_text = ", ".join(address_parts) if address_parts else None
-    return recipient_name, tracking_number, address_text
+    if tracking_number is None:
+        # Fallback: the connote printed under the barcode has no label.
+        # Only scan up to the sender section so a sender phone number or
+        # product SKU further down can never be mistaken for it.
+        for line in lines:
+            if _SENDER_HEADER.match(line):
+                break
+            if _looks_like_barcode_token(line):
+                tracking_number = line
+                break
+
+    return recipient_name, tracking_number, _join_address(address_parts)
 
 
 class GoogleVisionOcrAdapter:
