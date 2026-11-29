@@ -11,6 +11,8 @@ Mobile-first courier route and package manifest assistant (MVP).
   - Geocoding: `GEOCODING_PROVIDER=nominatim` (OpenStreetMap Nominatim, no key, 1 req/sec enforced) · `ors` (openrouteservice free key, 3,000/day) · `google` (paid)
   - Routing Matrix: `ROUTING_PROVIDER=osrm` (public OSRM demo server, no key; self-host by changing `OSRM_BASE_URL`) · `ors` (free key, 500 matrix/day) · `google` (paid, traffic-aware)
   - Receipt OCR: `OCR_PROVIDER=rapidocr` (local RapidOCR/PaddleOCR models on CPU, no key) · `google` (paid Cloud Vision)
+- **Stop grouping**: packages are grouped into delivery stops by their geocoded pin, not by address text. Pins within 100 m count as one stop even when the address is spelled differently; the same address text geocoded far apart stays two stops.
+- **Receipt parsing**: OCR text is parsed per section for Indonesian marketplace labels (the two-column Penerima/Pengirim layout, `Nama` / `Alamat lengkap` fields, and the connote number printed under the barcode). Only the Penerima side is used. Labels in other layouts fall back to single-line `Penerima:` / `No. Resi:` / `Alamat:` fields, and the courier confirms or corrects every extracted field before saving.
 
 > **Free-stack limitations, stated honestly:** OSRM/ORS durations come from
 > OpenStreetMap speed profiles — there is **no live traffic data**, so routes
