@@ -26,29 +26,80 @@ def _default_engine_factory() -> Any:
     return _engine_singleton
 
 
+def _box_bounds(box: Any) -> tuple[float, float, float, float]:
+    xs = [float(point[0]) for point in box]
+    ys = [float(point[1]) for point in box]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def lines_from_rapidocr_result(result: Any) -> list[str]:
-    """Normalise a RapidOCR result into text lines, top-to-bottom.
+    """Normalise a RapidOCR result into text lines in reading order.
 
     RapidOCR returns a list of [box, text, score] entries where box is
-    four [x, y] corner points. Sorting by the top edge keeps the reading
-    order close to the printed receipt.
+    four [x, y] corner points. A plain top-to-bottom sort interleaves
+    the two columns of marketplace shipping labels (Penerima | Pengirim)
+    line by line, which scrambles the text the parser sees. So lines are
+    grouped into horizontal bands separated by full-width lines; inside
+    a band, when both halves of the page hold several vertically
+    overlapping lines, the left column is emitted before the right one.
+    Single-column receipts keep the plain top-to-bottom order.
     """
     if not result:
         return []
-    entries = []
+    entries: list[dict[str, Any]] = []
     for item in result:
         try:
-            box, text = item[0], str(item[1])
+            box, text = item[0], str(item[1]).strip()
         except (IndexError, TypeError):
             continue
+        if not text:
+            continue
         try:
-            top = min(float(point[1]) for point in box)
-            left = min(float(point[0]) for point in box)
+            left, top, right, bottom = _box_bounds(box)
         except (TypeError, ValueError, IndexError):
-            top, left = 0.0, 0.0
-        entries.append((top, left, text))
-    entries.sort(key=lambda e: (e[0], e[1]))
-    return [text for _, _, text in entries]
+            left, top, right, bottom = 0.0, 0.0, 0.0, 0.0
+        entries.append(
+            {"left": left, "top": top, "right": right, "bottom": bottom, "text": text}
+        )
+    if not entries:
+        return []
+
+    page_left = min(e["left"] for e in entries)
+    page_right = max(e["right"] for e in entries)
+    page_width = max(page_right - page_left, 1.0)
+    split_x = (page_left + page_right) / 2
+
+    def by_position(e: dict[str, Any]) -> tuple[float, float]:
+        return (e["top"], e["left"])
+
+    ordered: list[dict[str, Any]] = []
+    band: list[dict[str, Any]] = []
+
+    def flush_band() -> None:
+        if not band:
+            return
+        left_col = [e for e in band if (e["left"] + e["right"]) / 2 < split_x]
+        right_col = [e for e in band if (e["left"] + e["right"]) / 2 >= split_x]
+        two_columns = False
+        if len(left_col) >= 2 and len(right_col) >= 2:
+            left_span = (min(e["top"] for e in left_col), max(e["bottom"] for e in left_col))
+            right_span = (min(e["top"] for e in right_col), max(e["bottom"] for e in right_col))
+            two_columns = left_span[0] < right_span[1] and right_span[0] < left_span[1]
+        if two_columns:
+            ordered.extend(sorted(left_col, key=by_position))
+            ordered.extend(sorted(right_col, key=by_position))
+        else:
+            ordered.extend(sorted(band, key=by_position))
+        band.clear()
+
+    for entry in sorted(entries, key=by_position):
+        if entry["right"] - entry["left"] >= 0.6 * page_width:
+            flush_band()
+            ordered.append(entry)
+        else:
+            band.append(entry)
+    flush_band()
+    return [e["text"] for e in ordered]
 
 
 class RapidOcrAdapter:
