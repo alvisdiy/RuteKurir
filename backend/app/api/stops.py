@@ -21,10 +21,13 @@ from app.schemas.stops import (
     ValidateAddressesRequest,
     ValidateAddressesResponse,
 )
+from app.core.config import settings
 from app.services.geocoding import (
     GeocodingAdapter,
     GeocodingConfigurationError,
     GoogleGeocodingAdapter,
+    NominatimGeocodingAdapter,
+    OrsGeocodingAdapter,
 )
 from app.services.stops import group_manifest_packages_into_stops
 
@@ -32,7 +35,12 @@ router = APIRouter(tags=["stops"])
 
 
 def get_geocoding_adapter() -> GeocodingAdapter:
-    return GoogleGeocodingAdapter()
+    provider = settings.geocoding_provider.strip().lower()
+    if provider == "google":
+        return GoogleGeocodingAdapter()
+    if provider == "ors":
+        return OrsGeocodingAdapter()
+    return NominatimGeocodingAdapter()
 
 
 def _serialize_stops(

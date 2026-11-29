@@ -21,8 +21,11 @@ from app.schemas.route import (
     RouteVersionRead,
 )
 from app.services.optimizer import solve_tsp_with_ortools
+from app.core.config import settings
 from app.services.routing import (
     GoogleRoutesMatrixAdapter,
+    OrsMatrixAdapter,
+    OsrmMatrixAdapter,
     RoutingConfigurationError,
     RoutingMatrixAdapter,
     RoutingProviderError,
@@ -33,7 +36,12 @@ router = APIRouter(tags=["routes"])
 
 
 def get_routing_adapter() -> RoutingMatrixAdapter:
-    return GoogleRoutesMatrixAdapter()
+    provider = settings.routing_provider.strip().lower()
+    if provider == "google":
+        return GoogleRoutesMatrixAdapter()
+    if provider == "ors":
+        return OrsMatrixAdapter()
+    return OsrmMatrixAdapter()
 
 
 def _serialize_route_version(
