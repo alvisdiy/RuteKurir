@@ -18,6 +18,7 @@ from app.services.ocr import (
     OcrAdapter,
     OcrConfigurationError,
     OcrProviderError,
+    RapidOcrAdapter,
 )
 
 router = APIRouter(tags=["ocr"])
@@ -26,7 +27,9 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 def get_ocr_adapter() -> OcrAdapter:
-    return GoogleVisionOcrAdapter()
+    if settings.ocr_provider.strip().lower() == "google":
+        return GoogleVisionOcrAdapter()
+    return RapidOcrAdapter()
 
 
 @router.post(

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LocationPickerMap } from "./LocationPickerMap";
 import { RouteMapPreview } from "./RouteMapPreview";
 import {
   apiRequest,
@@ -35,6 +36,10 @@ export function RoutePlannerPanel({
   >([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ latitude: number; longitude: number } | null>(
+    null
+  );
 
   const handleValidateAddresses = async () => {
     setBusy(true);
@@ -158,6 +163,74 @@ export function RoutePlannerPanel({
                     ))}
                   </div>
                 )}
+                <div className="mt-2">
+                  {pickerFor !== item.package_id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerFor(item.package_id);
+                        setPicked(null);
+                      }}
+                      className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Atur pin manual di peta
+                    </button>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      <LocationPickerMap
+                        initialLatitude={
+                          item.candidates[0]?.latitude ??
+                          packages.find((p) => p.id === item.package_id)?.latitude ??
+                          stops[0]?.latitude ??
+                          null
+                        }
+                        initialLongitude={
+                          item.candidates[0]?.longitude ??
+                          packages.find((p) => p.id === item.package_id)?.longitude ??
+                          stops[0]?.longitude ??
+                          null
+                        }
+                        onLocationChange={(latitude, longitude) =>
+                          setPicked({ latitude, longitude })
+                        }
+                      />
+                      <p className="text-[11px] text-amber-900">
+                        Ketuk peta atau geser pin ke lokasi yang benar
+                        {picked &&
+                          ` (${picked.latitude.toFixed(5)}, ${picked.longitude.toFixed(5)})`}
+                        , lalu simpan.
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy || !picked}
+                          onClick={() => {
+                            const pkg = packages.find(
+                              (p) => p.id === item.package_id
+                            );
+                            if (!picked || !pkg) return;
+                            void handleConfirmCandidate(
+                              item.package_id,
+                              pkg.address_text,
+                              picked.latitude,
+                              picked.longitude
+                            ).then(() => setPickerFor(null));
+                          }}
+                          className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                        >
+                          Simpan pin ini
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPickerFor(null)}
+                          className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-amber-300"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>

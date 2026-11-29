@@ -10,6 +10,17 @@ class Settings(BaseSettings):
         "postgresql+psycopg://rutekurir:rutekurir@localhost:5432/rutekurir"
     )
     cors_origins: str = "http://localhost:5173"
+    # Provider selection. Defaults are the free, zero-signup stack:
+    # geocoding=nominatim (OSM, no key), routing=osrm (public demo
+    # server, no key), ocr=rapidocr (local, no key). Set a provider to
+    # "ors" (free key, higher limits) or "google" (paid) to switch.
+    geocoding_provider: str = "nominatim"
+    routing_provider: str = "osrm"
+    ocr_provider: str = "rapidocr"
+    ors_api_key: str | None = None
+    nominatim_base_url: str = "https://nominatim.openstreetmap.org/search"
+    nominatim_user_agent: str = "RuteKurir/0.1 (courier route MVP)"
+    osrm_base_url: str = "https://router.project-osrm.org"
     google_maps_api_key: str | None = None
     geocoding_timeout_seconds: float = 10.0
     routing_timeout_seconds: float = 15.0

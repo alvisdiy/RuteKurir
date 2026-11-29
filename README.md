@@ -4,13 +4,22 @@ Mobile-first courier route and package manifest assistant (MVP).
 
 ## Architecture
 
-- **Frontend (`frontend/`)**: React + TypeScript + Vite + Tailwind CSS + `vite-plugin-pwa` + IndexedDB offline snapshot & pending status sync queue.
+- **Frontend (`frontend/`)**: React + TypeScript + Vite + Tailwind CSS + `vite-plugin-pwa` + Leaflet/OpenStreetMap map + IndexedDB offline snapshot & pending status sync queue.
 - **Backend (`backend/`)**: FastAPI + SQLAlchemy + Alembic + Google OR-Tools + Argon2id/JWT auth.
 - **Database**: PostgreSQL + PostGIS via Docker Compose (`docker-compose.yml`).
-- **External Provider Adapters**:
-  - Geocoding: Google Geocoding API (`GOOGLE_MAPS_API_KEY`)
-  - Routing Matrix: Google Routes API (`GOOGLE_MAPS_API_KEY`)
-  - Receipt OCR: Google Cloud Vision (`GOOGLE_CLOUD_VISION_API_KEY`)
+- **External Provider Adapters** (selectable via env, **default stack is free — no API key, no signup**):
+  - Geocoding: `GEOCODING_PROVIDER=nominatim` (OpenStreetMap Nominatim, no key, 1 req/sec enforced) · `ors` (openrouteservice free key, 3,000/day) · `google` (paid)
+  - Routing Matrix: `ROUTING_PROVIDER=osrm` (public OSRM demo server, no key; self-host by changing `OSRM_BASE_URL`) · `ors` (free key, 500 matrix/day) · `google` (paid, traffic-aware)
+  - Receipt OCR: `OCR_PROVIDER=rapidocr` (local RapidOCR/PaddleOCR models on CPU, no key) · `google` (paid Cloud Vision)
+
+> **Free-stack limitations, stated honestly:** OSRM/ORS durations come from
+> OpenStreetMap speed profiles — there is **no live traffic data**, so routes
+> are labelled "Tanpa data lalu lintas". OSM address coverage in Indonesia is
+> thinner than Google's; when geocoding fails or is ambiguous, the courier
+> confirms a candidate or drops a manual pin on the map (Leaflet), which is
+> saved through the confirm-location endpoint. The public OSRM demo server
+> and Nominatim are light-use community services — self-host OSRM/Nominatim
+> or switch to a free ORS key before real production use.
 
 ## Prerequisites
 
@@ -29,8 +38,7 @@ cp .env.example .env
 Key variables in `.env`:
 - `DATABASE_URL`: PostgreSQL connection string (`postgresql+psycopg://rutekurir:rutekurir@localhost:5432/rutekurir`)
 - `JWT_SECRET_KEY`: Secret key for signing JWT bearer tokens
-- `GOOGLE_MAPS_API_KEY`: Required for address geocoding and traffic-aware route matrix calculation
-- `GOOGLE_CLOUD_VISION_API_KEY`: Required for receipt photo OCR extraction
+- No provider key is required with the default free stack. Optional: `ORS_API_KEY` (free openrouteservice key if `GEOCODING_PROVIDER=ors` / `ROUTING_PROVIDER=ors`), `GOOGLE_MAPS_API_KEY` / `GOOGLE_CLOUD_VISION_API_KEY` (only for the paid `google` providers)
 
 ### 2. Start PostgreSQL + PostGIS
 
